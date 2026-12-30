@@ -1,0 +1,6 @@
+{
+  "name": "PantryRun",
+  "description": "Shared household grocery list, store-sorted shopping runs, and recurring staples inventory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

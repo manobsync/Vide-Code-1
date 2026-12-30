@@ -1,0 +1,152 @@
+{
+  "entities": {
+    "Store": {
+      "title": "Store",
+      "description": "A grocery store or shopping destination used to group active grocery items.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the store (e.g., Walmart, Costco, Other)."
+        },
+        "sort_order": {
+          "type": "number",
+          "description": "Numeric ordering index for store tabs and lists."
+        }
+      },
+      "required": ["name", "sort_order"]
+    },
+    "Item": {
+      "title": "Item",
+      "description": "An active grocery item in the Inbox (store_id null) or assigned to a Store list.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Required item name."
+        },
+        "specs_note": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional single free-text spec or note (e.g., Kirkland, 1 gal, x2)."
+        },
+        "store_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Store document ID, or null when unassigned in Inbox."
+        },
+        "added_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Household member name-tag saved when the item was added."
+        },
+        "is_in_cart": {
+          "type": "boolean",
+          "description": "Whether the item is checked off inside the store In Cart section."
+        },
+        "linked_staple_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Linked Staple document ID, or null if not linked to a recurring staple."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the item was created."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the item was last modified."
+        }
+      },
+      "required": [
+        "name",
+        "specs_note",
+        "store_id",
+        "added_by",
+        "is_in_cart",
+        "linked_staple_id",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "Staple": {
+      "title": "Staple",
+      "description": "A recurring bulk, fridge, or household staple tracked across 3 inventory states.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Required staple name."
+        },
+        "specs_note": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional saved default spec or note for quick restocking."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["in_stock", "running_low", "out"],
+          "description": "Current inventory status of the staple."
+        },
+        "default_store_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional preferred Store document ID, or null."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the staple was last updated."
+        }
+      },
+      "required": ["name", "specs_note", "status", "default_store_id", "updated_at"]
+    },
+    "SeedMeta": {
+      "title": "SeedMeta",
+      "description": "One-time sentinel record ensuring sample household data is only seeded once.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean",
+          "description": "True once initial sample data has been written."
+        },
+        "seeded_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when initial sample data was seeded."
+        }
+      },
+      "required": ["seeded", "seeded_at"]
+    }
+  },
+  "firestore": {
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Household grocery stores (Walmart, Costco, Other, and custom stores)."
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/Item" },
+      "description": "Active grocery list items for Inbox (store_id == null) and Stores."
+    },
+    "/staples/{stapleId}": {
+      "schema": { "$ref": "#/entities/Staple" },
+      "description": "Recurring household staples inventory."
+    },
+    "/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/SeedMeta" },
+      "description": "One-time seed sentinel document (/meta/household_seed)."
+    }
+  }
+}

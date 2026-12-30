@@ -1,0 +1,220 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Phase 1 Note: No login/email/password is required by design so
+    // household members can pick a name tag on first visit and sync
+    // immediately. Hardened schema, key-allowlist, size, ID, timestamp,
+    // immutability, and relational checks protect data integrity.
+    // Phase 2 should add request.auth / household membership gates here.
+    // ------------------------------------------------------------------
+
+    // Global helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOptionalRef(value) {
+      return value == null || isValidId(value);
+    }
+
+    function storeExistsAfter(storeId) {
+      return storeId == null || existsAfter(/databases/$(database)/documents/stores/$(storeId));
+    }
+
+    function stapleExistsAfter(stapleId) {
+      return stapleId == null || existsAfter(/databases/$(database)/documents/staples/$(stapleId));
+    }
+
+    // Validation Blueprint: Store
+    function isValidStore(data) {
+      return data.keys().hasAll(['name', 'sort_order'])
+        && data.keys().hasOnly(['name', 'sort_order'])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && data.sort_order is number
+        && data.sort_order >= 0
+        && data.sort_order <= 10000;
+    }
+
+    // Validation Blueprint: Item
+    function isValidItem(data) {
+      return data.keys().hasAll([
+          'name',
+          'specs_note',
+          'store_id',
+          'added_by',
+          'is_in_cart',
+          'linked_staple_id',
+          'created_at',
+          'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'specs_note',
+          'store_id',
+          'added_by',
+          'is_in_cart',
+          'linked_staple_id',
+          'created_at',
+          'updated_at'
+        ])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.specs_note is string
+        && data.specs_note.size() <= 200
+        && isValidOptionalRef(data.store_id)
+        && data.added_by is string
+        && data.added_by.size() >= 1
+        && data.added_by.size() <= 40
+        && data.is_in_cart is bool
+        && isValidOptionalRef(data.linked_staple_id)
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    // Validation Blueprint: Staple
+    function isValidStaple(data) {
+      return data.keys().hasAll([
+          'name',
+          'specs_note',
+          'status',
+          'default_store_id',
+          'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'specs_note',
+          'status',
+          'default_store_id',
+          'updated_at'
+        ])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.specs_note is string
+        && data.specs_note.size() <= 200
+        && data.status is string
+        && data.status in ['in_stock', 'running_low', 'out']
+        && isValidOptionalRef(data.default_store_id)
+        && data.updated_at is timestamp;
+    }
+
+    // Validation Blueprint: SeedMeta
+    function isValidSeedMeta(data) {
+      return data.keys().hasAll(['seeded', 'seeded_at'])
+        && data.keys().hasOnly(['seeded', 'seeded_at'])
+        && data.seeded is bool
+        && data.seeded == true
+        && data.seeded_at is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Stores collection
+    // ------------------------------------------------------------------
+    match /stores/{storeId} {
+      allow list: if resource.data.sort_order >= 0;
+      allow get: if isValidId(storeId);
+      allow create: if isValidId(storeId)
+        && isValidStore(incoming());
+      allow update: if isValidId(storeId)
+        && isValidStore(incoming())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['sort_order']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sort_order'])
+        );
+      allow delete: if isValidId(storeId);
+    }
+
+    // ------------------------------------------------------------------
+    // Items collection (Inbox when store_id == null, Store list otherwise)
+    // ------------------------------------------------------------------
+    match /items/{itemId} {
+      allow list: if resource.data.is_in_cart in [true, false];
+      allow get: if isValidId(itemId);
+      allow create: if isValidId(itemId)
+        && isValidItem(incoming())
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time
+        && storeExistsAfter(incoming().store_id)
+        && stapleExistsAfter(incoming().linked_staple_id);
+      allow update: if isValidId(itemId)
+        && isValidItem(incoming())
+        && incoming().created_at == existing().created_at
+        && incoming().added_by == existing().added_by
+        && incoming().updated_at == request.time
+        && storeExistsAfter(incoming().store_id)
+        && stapleExistsAfter(incoming().linked_staple_id)
+        && (
+          // Action: Edit name / specs_note
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'specs_note', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['specs_note', 'updated_at']) ||
+          // Action: Move between Inbox and Store (resets in-cart safely if moving to Inbox)
+          incoming().diff(existing()).affectedKeys().hasOnly(['store_id', 'is_in_cart', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['store_id', 'updated_at']) ||
+          // Action: Toggle In Cart checkbox
+          incoming().diff(existing()).affectedKeys().hasOnly(['is_in_cart', 'updated_at']) ||
+          // Action: Link or unlink staple
+          incoming().diff(existing()).affectedKeys().hasOnly(['linked_staple_id', 'specs_note', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['linked_staple_id', 'updated_at']) ||
+          // Action: Full edit modal (keeps created_at & added_by immutable)
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'specs_note', 'store_id', 'is_in_cart', 'linked_staple_id', 'updated_at'])
+        );
+      allow delete: if isValidId(itemId);
+    }
+
+    // ------------------------------------------------------------------
+    // Staples inventory collection
+    // ------------------------------------------------------------------
+    match /staples/{stapleId} {
+      allow list: if resource.data.status in ['in_stock', 'running_low', 'out'];
+      allow get: if isValidId(stapleId);
+      allow create: if isValidId(stapleId)
+        && isValidStaple(incoming())
+        && incoming().updated_at == request.time
+        && storeExistsAfter(incoming().default_store_id);
+      allow update: if isValidId(stapleId)
+        && isValidStaple(incoming())
+        && incoming().updated_at == request.time
+        && storeExistsAfter(incoming().default_store_id)
+        && (
+          // Action: 3-state status toggle (including Finish Shopping Run auto-restock)
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at']) ||
+          // Action: Clear deleted store reference
+          incoming().diff(existing()).affectedKeys().hasOnly(['default_store_id', 'updated_at']) ||
+          // Action: Edit staple fields
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'specs_note', 'default_store_id', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'specs_note', 'status', 'default_store_id', 'updated_at'])
+        );
+      allow delete: if isValidId(stapleId);
+    }
+
+    // ------------------------------------------------------------------
+    // Meta sentinel collection (one-time household sample seeding)
+    // ------------------------------------------------------------------
+    match /meta/{metaId} {
+      allow get: if isValidId(metaId) && metaId == 'household_seed';
+      allow create: if isValidId(metaId)
+        && metaId == 'household_seed'
+        && isValidSeedMeta(incoming())
+        && incoming().seeded_at == request.time;
+      allow update, delete, list: if false;
+    }
+  }
+}
