@@ -1,11 +1,29 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  type User,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export async function signInWithGooglePopup(): Promise<User> {
+  const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
+}
+
+export async function signOutHousehold(): Promise<void> {
+  await firebaseSignOut(auth);
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -68,7 +86,6 @@ export async function testConnection(): Promise<boolean> {
       console.error('Please check your Firebase configuration.');
       return false;
     }
-    // Permission errors on meta doc or missing doc still confirm reachability
     return true;
   }
 }

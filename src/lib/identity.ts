@@ -4,7 +4,27 @@ import { SCHEMA_LIMITS, sanitizeSingleLine } from './validation';
 const ACTIVE_KEY = 'pantryrun_active_identity_v1';
 const SAVED_NAMES_KEY = 'pantryrun_known_names_v1';
 
-export const DEFAULT_HOUSEHOLD_NAMES = ['Mom', 'Dad', 'Maya', 'Sam'];
+export const DEFAULT_HOUSEHOLD_NAMES = ['Sunny', 'Manu'];
+
+/**
+ * Verified Google accounts allowlisted for the private Firestore database.
+ * Keep in sync with firestore.rules.
+ */
+export const HOUSEHOLD_EMAIL_TO_NAME: Record<string, string> = {
+  'manognab25@gmail.com': 'Manu',
+  'lakki.sannihith@gmail.com': 'Sunny',
+};
+
+export function resolveAllowedHouseholdMember(
+  email: string | null | undefined,
+  emailVerified?: boolean,
+): string | null {
+  if (!email || emailVerified === false) return null;
+  const normalized = email.trim().toLowerCase();
+  return HOUSEHOLD_EMAIL_TO_NAME[normalized] ?? null;
+}
+
+const LEGACY_STARTER_NAMES = new Set(['mom', 'dad', 'maya', 'sam']);
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -25,18 +45,15 @@ function writeJson(key: string, value: unknown): void {
 }
 
 /**
- * Phase 1 Identity Adapter (device-local name tag, no login/password).
- *
- * Phase 2 migration path:
- * Implement IdentityProvider backed by Firebase Authentication (or a
- * shared household passcode token) and inject it into the app root.
+ * Local name-tag adapter used in browser-local Demo Mode (and available as
+ * a clean fallback interface matching authenticated HouseholdIdentity).
  */
 export const localNameTagIdentity: IdentityProvider = {
   getCurrent(): HouseholdIdentity | null {
     const saved = readJson<HouseholdIdentity | null>(ACTIVE_KEY, null);
     if (!saved || typeof saved.displayName !== 'string') return null;
     const clean = sanitizeSingleLine(saved.displayName, SCHEMA_LIMITS.ADDED_BY_MAX);
-    if (!clean) return null;
+    if (!clean || LEGACY_STARTER_NAMES.has(clean.toLowerCase())) return null;
     return {
       displayName: clean,
       mode: 'name_tag',
@@ -74,7 +91,7 @@ export const localNameTagIdentity: IdentityProvider = {
     return saved
       .filter((item): item is string => typeof item === 'string')
       .map((item) => sanitizeSingleLine(item, SCHEMA_LIMITS.ADDED_BY_MAX))
-      .filter(Boolean);
+      .filter((item) => Boolean(item) && !LEGACY_STARTER_NAMES.has(item.toLowerCase()));
   },
 
   clear(): void {
@@ -86,21 +103,6 @@ export const localNameTagIdentity: IdentityProvider = {
   },
 };
 
-export function mergeHouseholdNameSuggestions(
-  deviceNames: string[],
-  itemAuthors: string[],
-): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-
-  for (const name of [...deviceNames, ...itemAuthors, ...DEFAULT_HOUSEHOLD_NAMES]) {
-    const clean = sanitizeSingleLine(name, SCHEMA_LIMITS.ADDED_BY_MAX);
-    if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(clean);
-  }
-
-  return result.slice(0, 12);
+export function mergeHouseholdNameSuggestions(): string[] {
+  return [...DEFAULT_HOUSEHOLD_NAMES];
 }

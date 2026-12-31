@@ -45,13 +45,22 @@ function mapStore(id: string, data: Record<string, unknown>): Store {
   };
 }
 
+const LEGACY_AUTHOR_MAP: Record<string, string> = {
+  maya: 'Sunny',
+  mom: 'Sunny',
+  dad: 'Manu',
+  sam: 'Manu',
+};
+
 function mapItem(id: string, data: Record<string, unknown>): GroceryItem {
+  const rawAuthor = typeof data.added_by === 'string' ? data.added_by : 'Household';
+  const resolvedAuthor = LEGACY_AUTHOR_MAP[rawAuthor.toLowerCase()] ?? rawAuthor;
   return {
     id,
     name: typeof data.name === 'string' ? data.name : '',
     specs_note: typeof data.specs_note === 'string' ? data.specs_note : '',
     store_id: typeof data.store_id === 'string' ? data.store_id : null,
-    added_by: typeof data.added_by === 'string' ? data.added_by : 'Household',
+    added_by: resolvedAuthor,
     is_in_cart: Boolean(data.is_in_cart),
     linked_staple_id:
       typeof data.linked_staple_id === 'string' ? data.linked_staple_id : null,
@@ -158,7 +167,7 @@ export function ensureInitialSampleData(): Promise<void> {
         name: 'Avocados',
         specs_note: '4 slightly firm',
         store_id: null,
-        added_by: 'Maya',
+        added_by: 'Sunny',
         is_in_cart: false,
         linked_staple_id: null,
         created_at: now,
@@ -168,7 +177,7 @@ export function ensureInitialSampleData(): Promise<void> {
         name: 'Whole Milk',
         specs_note: 'Organic, 1 gal',
         store_id: null,
-        added_by: 'Mom',
+        added_by: 'Manu',
         is_in_cart: false,
         linked_staple_id: 'staple_milk',
         created_at: now,
@@ -178,7 +187,7 @@ export function ensureInitialSampleData(): Promise<void> {
         name: 'Sourdough Bread',
         specs_note: 'Sliced boule',
         store_id: null,
-        added_by: 'Sam',
+        added_by: 'Sunny',
         is_in_cart: false,
         linked_staple_id: null,
         created_at: now,
@@ -190,7 +199,7 @@ export function ensureInitialSampleData(): Promise<void> {
         name: 'Bananas',
         specs_note: '1 bunch, slightly green',
         store_id: 'store_walmart',
-        added_by: 'Dad',
+        added_by: 'Manu',
         is_in_cart: false,
         linked_staple_id: null,
         created_at: now,
@@ -200,7 +209,7 @@ export function ensureInitialSampleData(): Promise<void> {
         name: 'Greek Yogurt',
         specs_note: 'Plain 32 oz',
         store_id: 'store_walmart',
-        added_by: 'Maya',
+        added_by: 'Sunny',
         is_in_cart: true,
         linked_staple_id: null,
         created_at: now,
@@ -212,7 +221,7 @@ export function ensureInitialSampleData(): Promise<void> {
         name: 'Paper Towels',
         specs_note: '12-roll pack',
         store_id: 'store_costco',
-        added_by: 'Dad',
+        added_by: 'Manu',
         is_in_cart: false,
         linked_staple_id: 'staple_paper_towels',
         created_at: now,
@@ -222,7 +231,7 @@ export function ensureInitialSampleData(): Promise<void> {
         name: 'Rotisserie Chicken',
         specs_note: 'If fresh batch out',
         store_id: 'store_costco',
-        added_by: 'Sam',
+        added_by: 'Sunny',
         is_in_cart: false,
         linked_staple_id: null,
         created_at: now,
