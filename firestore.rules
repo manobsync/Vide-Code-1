@@ -21,9 +21,9 @@ service cloud.firestore {
       return isSignedIn()
         && request.auth.token.email_verified == true
         && request.auth.token.email is string
-        && request.auth.token.email.lower() in [
-          'manognab25@gmail.com',
-          'lakki.sannihith@gmail.com'
+        && hashing.sha256(request.auth.token.email.lower()).toHexString().lower() in [
+          'e488e7010bc83936d5b089181f6995eeef1ef8c2d55216210c4c6132ab0aed57',
+          '492c3a7b68ff363ca8796ce0d666e1244cd5a3a8197aa30d6a135138764a20bd'
         ];
     }
 

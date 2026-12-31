@@ -7,21 +7,31 @@ const SAVED_NAMES_KEY = 'pantryrun_known_names_v1';
 export const DEFAULT_HOUSEHOLD_NAMES = ['Sunny', 'Manu'];
 
 /**
- * Verified Google accounts allowlisted for the private Firestore database.
+ * SHA-256 hex digests of the verified Google accounts allowlisted for the
+ * private Firestore database (no plaintext emails stored in client code).
  * Keep in sync with firestore.rules.
  */
-export const HOUSEHOLD_EMAIL_TO_NAME: Record<string, string> = {
-  'manognab25@gmail.com': 'Manu',
-  'lakki.sannihith@gmail.com': 'Sunny',
+const HOUSEHOLD_EMAIL_HASH_TO_NAME: Record<string, string> = {
+  e488e7010bc83936d5b089181f6995eeef1ef8c2d55216210c4c6132ab0aed57: 'Manu',
+  '492c3a7b68ff363ca8796ce0d666e1244cd5a3a8197aa30d6a135138764a20bd': 'Sunny',
 };
 
-export function resolveAllowedHouseholdMember(
+async function sha256Hex(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export async function resolveAllowedHouseholdMember(
   email: string | null | undefined,
   emailVerified?: boolean,
-): string | null {
+): Promise<string | null> {
   if (!email || emailVerified === false) return null;
   const normalized = email.trim().toLowerCase();
-  return HOUSEHOLD_EMAIL_TO_NAME[normalized] ?? null;
+  const hash = await sha256Hex(normalized);
+  return HOUSEHOLD_EMAIL_HASH_TO_NAME[hash] ?? null;
 }
 
 const LEGACY_STARTER_NAMES = new Set(['mom', 'dad', 'maya', 'sam']);

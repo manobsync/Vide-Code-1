@@ -136,38 +136,54 @@ export default function App() {
 
   // Auth readiness & allowlist gate
   useEffect(() => {
+    let active = true;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (!user) {
+        if (!active) return;
         setAuthUser(null);
         setAuthorizedName(null);
         setAuthReady(true);
         return;
       }
 
-      const memberName = resolveAllowedHouseholdMember(
-        user.email,
-        user.emailVerified,
-      );
-      if (!memberName) {
-        setAuthUser(null);
-        setAuthorizedName(null);
-        setInDemoMode(false);
-        setAuthError(
-          "You don't have permission to access this private household list. You can explore the interactive demo below instead.",
-        );
-        void signOutHousehold();
-        setAuthReady(true);
-        return;
-      }
+      void resolveAllowedHouseholdMember(user.email, user.emailVerified)
+        .then((memberName) => {
+          if (!active) return;
+          if (!memberName) {
+            setAuthUser(null);
+            setAuthorizedName(null);
+            setInDemoMode(false);
+            setAuthError(
+              "You don't have permission to access this private household list. You can explore the interactive demo below instead.",
+            );
+            void signOutHousehold();
+            setAuthReady(true);
+            return;
+          }
 
-      setAuthError(null);
-      setAuthUser(user);
-      setAuthorizedName(memberName);
-      setInDemoMode(false);
-      setAuthReady(true);
+          setAuthError(null);
+          setAuthUser(user);
+          setAuthorizedName(memberName);
+          setInDemoMode(false);
+          setAuthReady(true);
+        })
+        .catch(() => {
+          if (!active) return;
+          setAuthUser(null);
+          setAuthorizedName(null);
+          setInDemoMode(false);
+          setAuthError(
+            "You don't have permission to access this private household list. You can explore the interactive demo below instead.",
+          );
+          void signOutHousehold();
+          setAuthReady(true);
+        });
     });
 
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const appMode: AppMode = inDemoMode

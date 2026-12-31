@@ -1,7 +1,7 @@
 # Security Specification — PantryRun (Phase 2 Authenticated Household + Public Demo)
 
 ## Access Model
-- **Private Live Database (Firestore):** Locked down to **verified Google Sign-In accounts** allowlisted for the two household members (`manognab25@gmail.com` and `lakki.sannihith@gmail.com`). Every single read, list, create, update, and delete requires `isHouseholdMember()` (`request.auth != null && request.auth.token.email_verified == true && request.auth.token.email.lower() in [...]`).
+- **Private Live Database (Firestore):** Locked down to **verified Google Sign-In accounts** allowlisted by SHA-256 email hash in `firestore.rules` (no plaintext emails committed to source control or documentation). Every single read, list, create, update, and delete requires `isHouseholdMember()` (`request.auth != null && request.auth.token.email_verified == true && hashing.sha256(request.auth.token.email.lower()).toHexString().lower() in [...]`).
 - **Public Interactive Demo:** Visitors click **Try interactive demo**, which runs 100% inside browser `localStorage` with realistic sample data and makes zero Firestore reads or writes.
 
 ## 1. Data Invariants
